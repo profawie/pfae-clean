@@ -55,3 +55,17 @@ Add a module with those two functions and wire it in `src/platform/mod.rs`.
 ./build.sh mac-universal      # arm64 + x86_64 in one macOS binary
 ./build.sh x86_64-pc-windows-gnu x86_64-unknown-linux-gnu   # needs zig + cargo-zigbuild
 ```
+
+## release.sh
+
+Builds, then creates the GitHub release `v<version>` (version from
+`Cargo.toml`) and uploads `dist/pfae-clean-<version>-<target>` plus a
+`.sha256` file. If the release already exists, the files are added to it.
+
+```bash
+./release.sh                  # build for this machine and publish
+DRY_RUN=1 ./release.sh        # show the gh commands only
+SKIP_BUILD=1 ./release.sh     # upload what is already in dist/
+```
+
+To release a new version: bump `version` in `Cargo.toml`, commit, push, run `./release.sh`.
