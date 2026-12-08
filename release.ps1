@@ -49,7 +49,7 @@ function Test-Native {
 
 # Ask git's credential helper for the github.com password (a token).
 # Written to stdin by hand: piping text to a native command in Windows
-# PowerShell can mangle it.
+# PowerShell can mangle it (encoding, CRLF).
 function Get-GitToken {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = 'git'
@@ -58,7 +58,13 @@ function Get-GitToken {
     $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
-    $p = [System.Diagnostics.Process]::Start($psi)
+    # Process.Start writes a UTF-8 BOM to stdin when the console input
+    # encoding is UTF-8, and git then sees no 'protocol' key. Use a
+    # BOM-less encoding while starting git.
+    $oldEnc = [Console]::InputEncoding
+    try { [Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}
+    try { $p = [System.Diagnostics.Process]::Start($psi) }
+    finally { try { [Console]::InputEncoding = $oldEnc } catch {} }
     $p.StandardInput.NewLine = "`n"
     $p.StandardInput.WriteLine('protocol=https')
     $p.StandardInput.WriteLine('host=github.com')
