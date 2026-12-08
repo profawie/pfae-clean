@@ -11,10 +11,13 @@ pub fn human(bytes: u64) -> String {
     if i == 0 { format!("{bytes} B") } else { format!("{v:.1} {}", U[i]) }
 }
 
-/// Show paths under home as ~/...
+/// Word for "run elevated" on this OS, used in `[sudo]` / `[admin]` marks.
+pub const ADMIN: &str = if cfg!(windows) { "admin" } else { "sudo" };
+
+/// Show paths under home as ~/... (~\... on Windows)
 pub fn pretty_path(p: &Path, home: &Path) -> String {
     match p.strip_prefix(home) {
-        Ok(rest) => format!("~/{}", rest.display()),
+        Ok(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
         Err(_) => p.display().to_string(),
     }
 }
