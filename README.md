@@ -110,9 +110,14 @@ the second one adds its files to the existing release.
 .\build.ps1                                # test + build for this machine into dist\
 .\build.ps1 aarch64-pc-windows-msvc        # Windows on ARM (needs MSVC ARM64 build tools)
 .\release.ps1                              # build for this machine and publish
-$env:DRY_RUN = 1; .\release.ps1            # show the gh commands only
+$env:DRY_RUN = 1; .\release.ps1            # check access, show what would change
 $env:SKIP_BUILD = 1; .\release.ps1         # upload what is already in dist\
 ```
+
+`release.ps1` does not use gh: it calls the GitHub REST API with the token
+git already uses for github.com (from Git Credential Manager), or
+`$env:GITHUB_TOKEN` if set. So it publishes as the account you `git push`
+with, whatever account gh is logged in to.
 
 If PowerShell refuses to run scripts, use
 `powershell -ExecutionPolicy Bypass -File .\build.ps1`.
