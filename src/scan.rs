@@ -1,6 +1,6 @@
 //! Measuring sizes and finding project build/dependency folders.
 
-use crate::target::{Item, Kind, Target};
+use crate::target::{Action, Item, Kind, Target};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -71,7 +71,10 @@ pub fn measure(targets: Vec<Target>, mut progress: impl FnMut(usize, usize) + Se
                 if i >= n {
                     break;
                 }
-                let (bytes, unreadable) = disk_usage(&targets[i].path);
+                let (bytes, unreadable) = match &targets[i].action {
+                    Action::Run { bytes, .. } => (*bytes, 0),
+                    Action::Delete | Action::Empty => disk_usage(&targets[i].path),
+                };
                 out.lock().unwrap()[i] = Some(Item { target: targets[i].clone(), bytes, unreadable });
                 let d = done.fetch_add(1, Ordering::Relaxed) + 1;
                 (progress.lock().unwrap())(d, n);
@@ -106,7 +109,7 @@ fn walk(dir: &Path, depth: usize, skip: &[PathBuf], out: &mut Vec<Target>) {
         let path = e.path();
         if let Some(what) = classify(dir, &name) {
             let project = dir.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            out.push(Target { path, label: format!("{what} · {project}"), kind: Kind::Project, admin: false });
+            out.push(Target::new(path, format!("{what} · {project}"), Kind::Project, false));
             continue; // never descend into something we will offer to delete
         }
         if name.starts_with('.') || name == "Library" && cfg!(target_os = "macos") {
@@ -119,6 +122,16 @@ fn walk(dir: &Path, depth: usize, skip: &[PathBuf], out: &mut Vec<Target>) {
 /// Is `parent/name` a regenerable project folder? Returns a label.
 pub fn classify(parent: &Path, name: &str) -> Option<&'static str> {
     let has = |f: &str| parent.join(f).exists();
+    // Any file in `parent` ending in one of `exts` (e.g. a .csproj).
+    let has_ext = |exts: &[&str]| {
+        fs::read_dir(parent).is_ok_and(|rd| {
+            rd.flatten().any(|e| {
+                let n = e.file_name().to_string_lossy().to_ascii_lowercase();
+                exts.iter().any(|x| n.ends_with(x))
+            })
+        })
+    };
+    let dotnet = || has_ext(&[".csproj", ".fsproj", ".vbproj"]);
     let gradle = || has("build.gradle") || has("build.gradle.kts") || has("settings.gradle") || has("settings.gradle.kts");
     Some(match name {
         "node_modules" => "node_modules",
@@ -127,6 +140,9 @@ pub fn classify(parent: &Path, name: &str) -> Option<&'static str> {
         "build" if gradle() => "Gradle build/",
         "Pods" if has("Podfile") => "CocoaPods Pods/",
         ".dart_tool" if has("pubspec.yaml") => "Dart .dart_tool/",
+        "bin" if dotnet() => ".NET bin/",
+        "obj" if dotnet() => ".NET obj/",
+        ".vs" if has_ext(&[".sln", ".slnx"]) || dotnet() => "Visual Studio .vs/",
         ".next" => "Next.js .next/",
         ".nuxt" => "Nuxt .nuxt/",
         ".svelte-kit" => "SvelteKit .svelte-kit/",

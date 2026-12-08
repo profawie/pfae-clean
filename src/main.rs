@@ -10,7 +10,7 @@ mod util;
 use app::App;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::PathBuf;
-use util::{human, parse_selection, pretty_path};
+use util::{ADMIN, human, parse_selection, pretty_path};
 
 const HELP: &str = "\
 pfae-clean: find and delete system and developer caches.
@@ -28,8 +28,9 @@ OPTIONS:
   -h, --help         Show this help
   -V, --version      Show version
 
-Your own caches never need sudo. Run with sudo only to also clean
-system-wide caches (e.g. /Library/Caches).";
+Your own caches never need sudo or admin. To also clean system-wide
+caches (e.g. /Library/Caches, C:\\Windows\\Temp), run with sudo on
+macOS/Linux or from an Administrator terminal on Windows.";
 
 struct Opts {
     dry_run: bool,
@@ -134,7 +135,7 @@ fn plain(app: &App) -> io::Result<Option<app::Report>> {
     println!("pfae-clean v{}   Free space: {free}{}", env!("CARGO_PKG_VERSION"), if app.dry_run { "   [DRY RUN]" } else { "" });
     println!();
     for (i, it) in app.items.iter().enumerate() {
-        let sudo = if it.target.admin { " [sudo]" } else { "" };
+        let sudo = if it.target.admin { format!(" [{ADMIN}]") } else { String::new() };
         let plus = if it.unreadable > 0 { "+" } else { " " };
         println!(
             "{:>4}. {:>10}{plus} {:<7} {}{sudo}\n{:>24}{}",
@@ -143,7 +144,7 @@ fn plain(app: &App) -> io::Result<Option<app::Report>> {
             it.target.kind.tag(),
             it.target.label,
             "",
-            pretty_path(&it.target.path, &app.home)
+            it.target.location(&app.home)
         );
     }
     println!("\nTotal: {}", human(app.total(0..app.items.len())));
@@ -170,7 +171,7 @@ fn plain(app: &App) -> io::Result<Option<app::Report>> {
     }
     let admin = app.needs_admin(&picked);
     if admin > 0 {
-        println!("\n{admin} item(s) need sudo and will probably fail.");
+        println!("\n{admin} item(s) need {ADMIN} and will probably fail.");
     }
     print!(
         "\n{} {} items ({})? This cannot be undone. [y/N] ",

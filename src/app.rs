@@ -1,7 +1,7 @@
 //! State shared by the TUI and plain modes.
 
 use crate::clean;
-use crate::target::Item;
+use crate::target::{Action, Item, Kind};
 use crate::util::human;
 use std::path::PathBuf;
 
@@ -22,6 +22,8 @@ pub struct Report {
     pub free_before: Option<u64>,
     pub free_after: Option<u64>,
     pub dry_run: bool,
+    /// Something was pruned with the docker CLI.
+    pub docker: bool,
 }
 
 impl App {
@@ -45,7 +47,14 @@ impl App {
                 r.deleted += 1;
                 continue;
             }
-            let o = clean::delete(&it.target.path);
+            let o = match &it.target.action {
+                Action::Delete => clean::delete(&it.target.path),
+                Action::Empty => clean::empty(&it.target.path),
+                Action::Run { argv, bytes } => clean::run(argv, *bytes),
+            };
+            if it.target.kind == Kind::Docker && o.failed == 0 {
+                r.docker = true;
+            }
             r.freed += o.freed;
             if o.failed == 0 {
                 r.deleted += 1;
@@ -82,6 +91,10 @@ impl Report {
         }
         if !self.dry_run && cfg!(target_os = "macos") && self.freed > 0 {
             v.push("(macOS may take a moment to update free space; Time Machine local snapshots can also hold it.)".into());
+        }
+        if self.docker && !cfg!(target_os = "linux") {
+            v.push("(Docker Desktop keeps images in a virtual disk file that may not shrink right away,".into());
+            v.push(" so free space can go up by less than Docker reported.)".into());
         }
         for e in self.errors.iter().take(5) {
             v.push(format!("  ! {e}"));

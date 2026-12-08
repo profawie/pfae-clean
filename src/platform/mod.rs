@@ -2,7 +2,7 @@
 //! To add an OS: create a module with `pub fn targets(home: &Path) -> Vec<Target>`
 //! and wire it in below.
 
-use crate::target::{Kind, Target};
+use crate::target::{Action, Kind, Target};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,9 +22,13 @@ mod windows;
 #[cfg(windows)]
 use windows as os;
 
-/// All known cache locations on this OS that exist right now.
+mod docker;
+
+/// All known cache locations on this OS that exist right now, plus what
+/// Docker could prune if its daemon is running.
 pub fn targets(home: &Path) -> Vec<Target> {
     let mut v = os::targets(home);
+    v.extend(docker::targets());
     let mut seen = HashSet::new();
     v.retain(|t| seen.insert(t.path.clone()));
     v
@@ -52,20 +56,30 @@ pub(crate) fn home_dev_caches(home: &Path, out: &mut Vec<Target>) {
         (".pub-cache", "Dart/Flutter pub cache"),
     ];
     for (rel, label) in list {
-        add(out, home.join(rel), label, Kind::Dev, false);
+        // Join part by part so Windows paths get backslashes throughout.
+        let path = rel.split('/').fold(home.to_path_buf(), |p, part| p.join(part));
+        add(out, path, label, Kind::Dev, false);
     }
 }
 
 /// Add `path` if it exists.
 pub(crate) fn add(out: &mut Vec<Target>, path: PathBuf, label: &str, kind: Kind, admin: bool) {
     if fs::symlink_metadata(&path).is_ok() {
-        out.push(Target { path, label: label.to_string(), kind, admin });
+        out.push(Target::new(path, label, kind, admin));
+    }
+}
+
+/// Add folder `path` if it exists, to be emptied but kept (for folders the
+/// OS or apps expect to exist, like Temp).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn add_empty(out: &mut Vec<Target>, path: PathBuf, label: &str, kind: Kind, admin: bool) {
+    if fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir()) {
+        out.push(Target { action: Action::Empty, ..Target::new(path, label, kind, admin) });
     }
 }
 
 /// Add every direct child of `dir` as its own target, so the user can pick
 /// individual app caches instead of nuking the whole folder.
-#[cfg_attr(windows, allow(dead_code))]
 pub(crate) fn add_children(out: &mut Vec<Target>, dir: &Path, kind: Kind, admin: bool, prefix: &str) {
     let Ok(rd) = fs::read_dir(dir) else { return };
     for e in rd.flatten() {
@@ -77,12 +91,11 @@ pub(crate) fn add_children(out: &mut Vec<Target>, dir: &Path, kind: Kind, admin:
             Some((l, dev)) => (l.to_string(), if dev { Kind::Dev } else { kind }),
             None => (format!("{prefix}{name}"), kind),
         };
-        out.push(Target { path: e.path(), label, kind: k, admin });
+        out.push(Target::new(e.path(), label, k, admin));
     }
 }
 
 /// Friendlier labels for well known cache folder names. Bool = is a dev tool.
-#[cfg_attr(windows, allow(dead_code))]
 fn known_name(name: &str) -> Option<(&'static str, bool)> {
     Some(match name {
         "Homebrew" => ("Homebrew downloads", true),

@@ -2,7 +2,7 @@
 
 use crate::app::{App, Report};
 use crate::target::Kind;
-use crate::util::{human, parse_selection, pretty_path};
+use crate::util::{ADMIN, human, parse_selection};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -169,7 +169,7 @@ impl Ui<'_> {
         let l2 = if a.root {
             Line::styled("Running as root/admin: system caches can be deleted too.", Style::new().fg(Color::Red))
         } else if a.items.iter().any(|i| i.target.admin) {
-            Line::styled("Not running as admin: items marked [sudo] will fail. That's fine, your own caches don't need it.", Style::new().fg(Color::Yellow))
+            Line::styled(format!("Not running as admin: items marked [{ADMIN}] will fail. That's fine, your own caches don't need it."), Style::new().fg(Color::Yellow))
         } else {
             Line::raw("")
         };
@@ -187,12 +187,13 @@ impl Ui<'_> {
             }
             let mut name = it.target.label.clone();
             if it.target.admin {
-                name.push_str(" [sudo]");
+                name.push_str(&format!(" [{ADMIN}]"));
             }
             let kind_color = match it.target.kind {
                 Kind::System => Color::Red,
                 Kind::App => Color::Blue,
                 Kind::Dev => Color::Magenta,
+                Kind::Docker => Color::LightBlue,
                 Kind::Project => Color::Cyan,
             };
             let style = if self.selected[i] { Style::new().fg(Color::Green).bold() } else { Style::new() };
@@ -202,7 +203,7 @@ impl Ui<'_> {
                 Cell::from(format!("{size:>10}")),
                 Cell::from(it.target.kind.tag()).fg(kind_color),
                 Cell::from(name),
-                Cell::from(pretty_path(&it.target.path, &a.home)).dim(),
+                Cell::from(it.target.location(&a.home)).dim(),
             ])
             .style(style)
         });
@@ -258,7 +259,7 @@ impl Ui<'_> {
         let admin = a.needs_admin(&picked);
         if admin > 0 {
             lines.push(Line::raw(""));
-            lines.push(Line::styled(format!("{admin} item(s) need sudo and will probably fail."), Style::new().fg(Color::Yellow)));
+            lines.push(Line::styled(format!("{admin} item(s) need {ADMIN} and will probably fail."), Style::new().fg(Color::Yellow)));
         }
         lines.push(Line::raw(""));
         if !a.dry_run {
