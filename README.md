@@ -47,3 +47,11 @@ Without sudo they are still listed, and folders that can't be read are skipped
 
 Each file in `src/platform/` exposes `targets(home)` and `skip_dirs(home)`.
 Add a module with those two functions and wire it in `src/platform/mod.rs`.
+
+## build.sh
+
+```bash
+./build.sh                    # test + build for this machine into dist/
+./build.sh mac-universal      # arm64 + x86_64 in one macOS binary
+./build.sh x86_64-pc-windows-gnu x86_64-unknown-linux-gnu   # needs zig + cargo-zigbuild
+```
